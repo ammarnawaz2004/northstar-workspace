@@ -7,7 +7,7 @@ A customer request workspace built with Next.js App Router, TypeScript, Auth.js 
 Requirements: Node.js 20.9+, PostgreSQL 16+, npm.
 
 1. Copy `.env.example` to `.env`; set unique `AUTH_SECRET`, `POSTGRES_PASSWORD`, `DEMO_ADMIN_PASSWORD`, and `DEMO_MEMBER_PASSWORD` values (each password at least 16 characters).
-2. Create a local PostgreSQL database matching `DATABASE_URL`.
+2. Create a local PostgreSQL database matching `DATABASE_URL`. If you change `POSTGRES_PASSWORD`, also update the password portion of `DATABASE_URL` to match.
 3. Run `npm install`, `npx prisma migrate deploy`, and `npm run db:seed`.
 4. Run `npm run dev` and sign in with `DEMO_ADMIN_EMAIL` and your local password.
 
