@@ -1,31 +1,45 @@
 # Northstar Workspace
 
-A customer request workspace built with Next.js App Router, TypeScript, Auth.js credentials, Prisma, and PostgreSQL. It demonstrates server-rendered reads, validated Server Actions, server-side authorization, role-aware queues, atomic status changes, and an audit trail.
+Northstar is a customer support request tracker. Members create requests and follow progress; support administrators manage the queue. Each status change is recorded with its actor and timestamp.
 
-## Run locally
+## Stack
 
-Requirements: Node.js 20.9+, PostgreSQL 16+, npm.
+- Next.js App Router and React Server Components
+- TypeScript and Zod validation
+- Auth.js credentials, bcrypt password hashing, and role-based access
+- Prisma ORM and PostgreSQL
+- Vitest, ESLint, Docker Compose, and GitHub Actions
 
-1. Copy `.env.example` to `.env`; set unique `AUTH_SECRET`, `POSTGRES_PASSWORD`, `DEMO_ADMIN_PASSWORD`, and `DEMO_MEMBER_PASSWORD` values (each password at least 16 characters).
-2. Create a local PostgreSQL database matching `DATABASE_URL`. If you change `POSTGRES_PASSWORD`, also update the password portion of `DATABASE_URL` to match.
-3. Run `npm install`, `npx prisma migrate deploy`, and `npm run db:seed`.
-4. Run `npm run dev` and sign in with `DEMO_ADMIN_EMAIL` and your local password.
+## Run locally with Docker
 
-Never put real credentials in Git. The seeded email uses the reserved `example.test` domain. Passwords are bcrypt hashed. Auth uses signed JWT sessions in secure, HttpOnly cookies in production. Every Server Action checks the session and ownership/role before writing. Production deployment must set HTTPS, a strong secret, a managed database, and backups.
+Requirements: Node.js 20.9+, Docker Desktop with its engine running, and npm.
 
-## Design and boundaries
+1. Copy `.env.example` to `.env` and set local-only values for the database password, Auth.js secret, and demo account passwords. Use long, unique values; do not commit `.env`.
+2. Install JavaScript dependencies with `npm ci`.
+3. Start PostgreSQL: `docker compose up -d db`.
+4. Apply database migrations from the project root: `npx prisma migrate deploy`.
+5. Add fictional admin/member demo accounts: `npm run db:seed`.
+6. Start the development server: `npm run dev`; open `http://localhost:3000`.
+7. Create a member account at `/signup`, or use the seeded demo admin credentials from your private local `.env`.
 
-- Server Components own private database reads; dashboard responses are dynamic.
-- Zod validates state-changing input at the server boundary.
-- Database constraints enforce unique email, foreign keys, cascades, and owner/status query indexes.
-- Ticket state and its audit event are written in one transaction.
-- Members see their own requests. Administrators can review the full queue.
-- `/api/health` provides a non-sensitive liveness response.
+The database is published on host port 5434 to avoid clashing with other local PostgreSQL projects. Do not share or commit `.env` values. Seeded email addresses use the reserved `example.test` domain.
 
-## Quality checks
+## Design and security
 
-`npm test`, `npm run lint`, and `npm run build`. CI runs these against PostgreSQL 16 and applies checked-in migrations. Add Playwright coverage for sign-in, cross-user denial, ticket creation, and transition history before a production launch.
+- Public registration always creates a `MEMBER`; it cannot grant administrator access.
+- Members can create requests and read only their own tickets. Only administrators can update ticket status; the server checks the role on every update.
+- Passwords are bcrypt-hashed. Authentication failures do not disclose whether an email exists.
+- Zod validates every state-changing action on the server. Ticket updates and audit events are written transactionally.
+- Admins see the full queue; members see their own request history. Search and status filters run in the workspace UI.
+- Database constraints enforce unique email, foreign keys, and query indexes.
+- `/api/health` returns a non-sensitive liveness response.
 
-## Known limits
+## Checks
 
-This portfolio version has no public registration or email reset flow. The seed command provisions local fake administrator and member accounts; use your own local passwords and never publish them. For Docker, copy `.env.example` to `.env`, set the required secret values, run `docker compose up --build`, then run `docker compose run --rm app npx prisma migrate deploy` and `docker compose run --rm app npm run db:seed`. CI currently resolves dependency ranges because a lockfile could not be generated in the restricted development environment. Add a committed npm lockfile, rate limiting, MFA, session revocation, monitoring, and end-to-end browser tests before exposing it to real customers.
+Run `npm test`, `npm run lint`, and `npm run build`. GitHub Actions runs the same checks against PostgreSQL and applies migrations.
+
+Before production use, add rate limiting, email verification and password recovery through a mail provider, MFA for administrators, session revocation, monitoring, backups, and browser-based end-to-end tests. Password recovery is intentionally not included until a real mail transport is configured. Use HTTPS, a strong deployment secret, and a managed database for deployment.
+
+## Docker application
+
+For the containerized production app, configure the private `.env`, then run `docker compose up --build -d`. Apply migrations and seed inside the app container with `docker compose run --rm app npx prisma migrate deploy` and `docker compose run --rm app npm run db:seed`. Open `http://localhost:3000`.

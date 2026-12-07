@@ -1,2 +1,24 @@
-import { signIn } from "../../../auth";
-export default function LoginPage() { return <section className="panel narrow"><p className="eyebrow">YOUR WORKSPACE</p><h1>Sign in</h1><p>Use your workspace account. The demo seed instructions are in the README.</p><form action={async (data: FormData) => { "use server"; await signIn("credentials", { email: data.get("email"), password: data.get("password"), redirectTo: "/dashboard" }); }}><label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" autoComplete="current-password" required/></label><button className="button">Continue</button></form></section>; }
+import { redirect } from "next/navigation";
+import { auth } from "../../../auth";
+import { LoginForm } from "./login-form";
+
+export default async function LoginPage() {
+  if ((await auth())?.user?.id) redirect("/dashboard");
+  return (
+    <section className="auth-layout auth-main">
+      <div className="auth-aside auth-story">
+        <p className="eyebrow">A CLEARER WAY TO GET HELP</p>
+        <h1>Every request.<br/><span>One trusted place.</span></h1>
+        <p>Sign in to follow your requests, updates, and resolution history.</p>
+        <div className="auth-highlights"><span>Members see their own requests</span><span>Support admins manage the queue</span><span>Every status update is traceable</span></div>
+      </div>
+      <div className="panel auth-card auth-panel">
+        <p className="eyebrow">WELCOME BACK</p>
+        <h2>Sign in to Northstar</h2>
+        <p className="auth-copy">Use the account associated with your workspace.</p>
+        <LoginForm/>
+        <p className="auth-switch">New to Northstar? <a href="/signup">Create a member account</a></p>
+      </div>
+    </section>
+  );
+}

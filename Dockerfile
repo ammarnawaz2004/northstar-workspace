@@ -1,14 +1,16 @@
 FROM node:22-alpine AS dependencies
 WORKDIR /app
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
 FROM node:22-alpine AS build
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build \
+    AUTH_SECRET=build-only-placeholder-secret-not-for-deployment
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate && npm run build
+RUN npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
