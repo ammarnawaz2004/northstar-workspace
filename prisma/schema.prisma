@@ -21,10 +21,22 @@ model User {
   name         String
   role         Role          @default(MEMBER)
   passwordHash String
+  sessionVersion Int           @default(0)
+  passwordResetTokens PasswordResetToken[]
   tickets      Ticket[]
   auditEvents  TicketEvent[] @relation("EventActor")
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+}
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, expiresAt])
 }
 model Ticket {
   id          String        @id @default(cuid())

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginInput, registrationInput, ticketInput, transitions } from "../src/lib/validation";
+import { loginInput, passwordResetInput, passwordResetRequestInput, registrationInput, ticketInput, transitions } from "../src/lib/validation";
 import { canManageTicketStatus } from "../src/lib/permissions";
 describe("ticket rules", () => {
   it("rejects short titles and empty descriptions", () => { expect(ticketInput.safeParse({ title: "bad", description: "", priority: 2 }).success).toBe(false); });
@@ -17,5 +17,11 @@ describe("ticket rules", () => {
   });
   it("rejects malformed login emails", () => {
     expect(loginInput.safeParse({ email: "not-an-email", password: "anything" }).success).toBe(false);
+  });
+  it("normalizes password recovery email and requires matching strong passwords", () => {
+    expect(passwordResetRequestInput.parse({ email: " MEMBER@example.test " }).email).toBe("member@example.test");
+    expect(passwordResetInput.safeParse({ token: "x".repeat(43), password: "a long safe passphrase", confirmPassword: "a long safe passphrase" }).success).toBe(true);
+    expect(passwordResetInput.safeParse({ token: "x".repeat(43), password: "short", confirmPassword: "short" }).success).toBe(false);
+    expect(passwordResetInput.safeParse({ token: "x".repeat(43), password: "a long safe passphrase", confirmPassword: "a different passphrase" }).success).toBe(false);
   });
 });

@@ -16,3 +16,16 @@ export const loginInput = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   password: z.string().min(1, "Enter your password.").max(128, "Password is too long."),
 });
+
+export const passwordResetRequestInput = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254, "Email is too long."),
+});
+
+export const passwordResetInput = z.object({
+  token: z.string().min(32, "This reset link is invalid or expired."),
+  password: z.string().min(12, "Use at least 12 characters.").max(128, "Use no more than 128 characters."),
+  confirmPassword: z.string(),
+}).refine((values) => values.password === values.confirmPassword, {
+  path: ["confirmPassword"],
+  message: "The passwords don’t match.",
+});

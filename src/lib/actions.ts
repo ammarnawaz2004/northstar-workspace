@@ -3,11 +3,12 @@ import { revalidatePath } from "next/cache";
 import { auth, signIn } from "../../auth";
 import { AuthError } from "next-auth";
 import { hash } from "bcryptjs";
+import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { canManageTicketStatus } from "./permissions";
-import { loginInput, registrationInput, ticketInput, transitionInput, transitions } from "./validation";
+import { loginInput, passwordResetInput, passwordResetRequestInput, registrationInput, ticketInput, transitionInput, transitions } from "./validation";
 
-export type ActionState = { error?: string; success?: boolean; fieldErrors?: Record<string, string> };
+export type ActionState = { error?: string; success?: boolean; message?: string; resetUrl?: string; fieldErrors?: Record<string, string> };
 
 function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
   return Object.fromEntries(issues.map((issue) => [String(issue.path[0] ?? "form"), issue.message]));
@@ -57,6 +58,45 @@ export async function registerMember(_previous: ActionState, form: FormData): Pr
     if (error instanceof AuthError) return { error: "Your account was created. Please sign in." };
     throw error;
   }
+  return { success: true };
+}
+
+export async function requestPasswordReset(_previous: ActionState, form: FormData): Promise<ActionState> {
+  const parsed = passwordResetRequestInput.safeParse({ email: form.get("email") });
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error.issues) };
+  if (process.env.NODE_ENV === "production") {
+    return { error: "Password recovery email is not configured for this deployment. Contact your workspace administrator." };
+  }
+  const genericMessage = "If an account exists for that email, a reset link is ready. For this local demo, use the link shown below.";
+  const user = await db.user.findUnique({ where: { email: parsed.data.email }, select: { id: true } });
+  if (!user) return { success: true, message: genericMessage };
+  const now = new Date();
+  const rawToken = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  await db.$transaction([
+    db.passwordResetToken.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: now } }),
+    db.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt: new Date(now.getTime() + 30 * 60 * 1000) } }),
+  ]);
+  const baseUrl = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  return { success: true, message: genericMessage, resetUrl: `${baseUrl.replace(/\/$/, "")}/reset-password?token=${rawToken}` };
+}
+
+export async function resetPassword(_previous: ActionState, form: FormData): Promise<ActionState> {
+  const parsed = passwordResetInput.safeParse({ token: form.get("token"), password: form.get("password"), confirmPassword: form.get("confirmPassword") });
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error.issues) };
+  const tokenHash = createHash("sha256").update(parsed.data.token).digest("hex");
+  const now = new Date();
+  const token = await db.passwordResetToken.findFirst({ where: { tokenHash, consumedAt: null, expiresAt: { gt: now } }, select: { id: true, userId: true } });
+  if (!token) return { error: "This reset link is invalid or expired. Request a new one." };
+  const passwordHash = await hash(parsed.data.password, 12);
+  const changed = await db.$transaction(async (tx) => {
+    const consumed = await tx.passwordResetToken.updateMany({ where: { id: token.id, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now } });
+    if (consumed.count !== 1) return false;
+    await tx.user.update({ where: { id: token.userId }, data: { passwordHash, sessionVersion: { increment: 1 } } });
+    await tx.passwordResetToken.updateMany({ where: { userId: token.userId, id: { not: token.id }, consumedAt: null }, data: { consumedAt: now } });
+    return true;
+  });
+  if (!changed) return { error: "This reset link is invalid or expired. Request a new one." };
   return { success: true };
 }
 

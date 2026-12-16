@@ -28,7 +28,7 @@ The database is published on host port 5434 to avoid clashing with other local P
 
 - Public registration always creates a `MEMBER`; it cannot grant administrator access.
 - Members can create requests and read only their own tickets. Only administrators can update ticket status; the server checks the role on every update.
-- Passwords are bcrypt-hashed. Authentication failures do not disclose whether an email exists.
+- Passwords are bcrypt-hashed. Authentication failures do not disclose whether an email exists. Password recovery uses hashed, one-use 30-minute tokens; local development displays the link in the app. Production recovery stays disabled until an SMTP provider is configured.
 - Zod validates every state-changing action on the server. Ticket updates and audit events are written transactionally.
 - Admins see the full queue; members see their own request history. Search and status filters run in the workspace UI.
 - Database constraints enforce unique email, foreign keys, and query indexes.
@@ -38,7 +38,7 @@ The database is published on host port 5434 to avoid clashing with other local P
 
 Run `npm test`, `npm run lint`, and `npm run build`. GitHub Actions runs the same checks against PostgreSQL and applies migrations.
 
-Before production use, add rate limiting, email verification and password recovery through a mail provider, MFA for administrators, session revocation, monitoring, backups, and browser-based end-to-end tests. Password recovery is intentionally not included until a real mail transport is configured. Use HTTPS, a strong deployment secret, and a managed database for deployment.
+Before production use, configure SMTP for password recovery and email verification, add rate limiting and MFA for administrators, monitoring, backups, and browser-based end-to-end tests. Use HTTPS, a strong deployment secret, and a managed database for deployment.
 
 ## Docker application
 
