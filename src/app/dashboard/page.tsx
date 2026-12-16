@@ -7,14 +7,19 @@ export const dynamic = "force-dynamic";
 export default async function Dashboard() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const tickets = await db.ticket.findMany({
-    where: session.user.role === "ADMIN" ? {} : { ownerId: session.user.id },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      owner: { select: { name: true } },
-      events: { orderBy: { createdAt: "desc" }, include: { actor: { select: { name: true } } } },
-    },
-  });
+  const [tickets, admins] = await Promise.all([
+    db.ticket.findMany({
+      where: session.user.role === "ADMIN" ? {} : { ownerId: session.user.id },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        owner: { select: { name: true } },
+        assignee: { select: { id: true, name: true } },
+        events: { orderBy: { createdAt: "desc" }, include: { actor: { select: { name: true } } } },
+        comments: { where: session.user.role === "ADMIN" ? {} : { isInternal: false }, orderBy: { createdAt: "asc" }, include: { author: { select: { name: true } } } },
+      },
+    }),
+    session.user.role === "ADMIN" ? db.user.findMany({ where: { role: "ADMIN" }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
+  ]);
   const boardTickets = tickets.map((ticket) => ({
     id: ticket.id,
     title: ticket.title,
@@ -22,6 +27,8 @@ export default async function Dashboard() {
     status: ticket.status,
     priority: ticket.priority,
     owner: ticket.owner.name,
+    assigneeId: ticket.assigneeId,
+    assignee: ticket.assignee?.name ?? null,
     updatedAt: ticket.updatedAt.toISOString(),
     events: ticket.events.map((event) => ({
       id: event.id,
@@ -30,6 +37,7 @@ export default async function Dashboard() {
       actor: event.actor?.name ?? "Workspace",
       createdAt: event.createdAt.toISOString(),
     })),
+    comments: ticket.comments.map((comment) => ({ id: comment.id, body: comment.body, author: comment.author?.name ?? "Former teammate", isInternal: comment.isInternal, createdAt: comment.createdAt.toISOString() })),
   }));
 
   return (
@@ -49,7 +57,7 @@ export default async function Dashboard() {
           <RequestForm/>
           <p className="privacy-note"><span aria-hidden="true">◈</span> Share only information needed to resolve the request.</p>
         </aside>
-        <TicketBoard tickets={boardTickets} isAdmin={session.user.role === "ADMIN"}/>
+        <TicketBoard tickets={boardTickets} isAdmin={session.user.role === "ADMIN"} admins={admins}/>
       </div>
     </section>
   );

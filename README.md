@@ -1,6 +1,6 @@
 # Northstar Workspace
 
-Northstar is a customer support request tracker. Members create requests and follow progress; support administrators manage the queue. Each status change is recorded with its actor and timestamp.
+Northstar Workspace is a shared customer support desk. Members create requests, follow progress, and talk with support in a request thread. Support administrators manage the queue, assign an owner, share private team notes, and record decisions in an activity history.
 
 ## Stack
 
@@ -31,6 +31,8 @@ The database is published on host port 5434 to avoid clashing with other local P
 - Passwords are bcrypt-hashed. Authentication failures do not disclose whether an email exists. Password recovery uses hashed, one-use 30-minute tokens; local development displays the link in the app. Production recovery stays disabled until an SMTP provider is configured.
 - Zod validates every state-changing action on the server. Ticket updates and audit events are written transactionally.
 - Admins see the full queue; members see their own request history. Search and status filters run in the workspace UI.
+- Administrators can assign each request to a support teammate. Assignment changes are recorded in the activity history.
+- Members and support teammates can exchange public replies in a persistent request conversation. Administrators can add internal notes that are excluded from member queries and visible only to administrators.
 - Database constraints enforce unique email, foreign keys, and query indexes.
 - `/api/health` returns a non-sensitive liveness response.
 

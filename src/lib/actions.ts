@@ -6,7 +6,7 @@ import { hash } from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { canManageTicketStatus } from "./permissions";
-import { loginInput, passwordResetInput, passwordResetRequestInput, registrationInput, ticketInput, transitionInput, transitions } from "./validation";
+import { loginInput, passwordResetInput, passwordResetRequestInput, registrationInput, ticketAssignmentInput, ticketCommentInput, ticketInput, transitionInput, transitions } from "./validation";
 
 export type ActionState = { error?: string; success?: boolean; message?: string; resetUrl?: string; fieldErrors?: Record<string, string> };
 
@@ -126,6 +126,53 @@ export async function transitionTicket(_previous: ActionState, form: FormData): 
     return true;
   });
   if (!result) return { error: "Request not found or transition is not allowed." };
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function assignTicket(_previous: ActionState, form: FormData): Promise<ActionState> {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in to assign a request." };
+  if (!canManageTicketStatus(session.user.role)) return { error: "Only administrators can assign requests." };
+  const parsed = ticketAssignmentInput.safeParse({ id: form.get("id"), assigneeId: form.get("assigneeId") });
+  if (!parsed.success) return { error: "Choose a valid support teammate." };
+  const assigneeId = parsed.data.assigneeId || null;
+  if (assigneeId) {
+    const assignee = await db.user.findFirst({ where: { id: assigneeId, role: "ADMIN" }, select: { id: true } });
+    if (!assignee) return { error: "That teammate cannot be assigned support requests." };
+  }
+  const changed = await db.$transaction(async (tx) => {
+    const ticket = await tx.ticket.findUnique({ where: { id: parsed.data.id }, select: { id: true, assigneeId: true } });
+    if (!ticket) return false;
+    if (ticket.assigneeId === assigneeId) return true;
+    await tx.ticket.update({ where: { id: ticket.id }, data: { assigneeId } });
+    const assignee = assigneeId
+      ? await tx.user.findUnique({ where: { id: assigneeId }, select: { name: true } })
+      : null;
+    await tx.ticketEvent.create({ data: { ticketId: ticket.id, actorId: session.user.id, action: assigneeId ? "ASSIGNED" : "UNASSIGNED", detail: assignee?.name ?? "No support owner assigned." } });
+    return true;
+  });
+  if (!changed) return { error: "Request not found." };
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function addTicketComment(_previous: ActionState, form: FormData): Promise<ActionState> {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in to reply." };
+  const parsed = ticketCommentInput.safeParse({ id: form.get("id"), body: form.get("body"), isInternal: form.get("isInternal") === "on" ? "true" : "false" });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your message." };
+  const isInternal = parsed.data.isInternal === "true";
+  if (isInternal && !canManageTicketStatus(session.user.role)) return { error: "Only administrators can add internal notes." };
+  const ticket = await db.ticket.findFirst({ where: { id: parsed.data.id, ...(session.user.role === "ADMIN" ? {} : { ownerId: session.user.id }) }, select: { id: true } });
+  if (!ticket) return { error: "Request not found." };
+  await db.$transaction(async (tx) => {
+    await tx.ticketComment.create({ data: { ticketId: ticket.id, authorId: session.user.id, body: parsed.data.body, isInternal } });
+    await tx.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
+    if (!isInternal) {
+      await tx.ticketEvent.create({ data: { ticketId: ticket.id, actorId: session.user.id, action: "COMMENTED", detail: "Added a message to the request." } });
+    }
+  });
   revalidatePath("/dashboard");
   return { success: true };
 }
